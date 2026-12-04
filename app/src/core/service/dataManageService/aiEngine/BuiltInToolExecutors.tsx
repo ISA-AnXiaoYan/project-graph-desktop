@@ -13,8 +13,7 @@ import { Rectangle } from "@graphif/shapes";
 import type { BuiltInToolExecutor } from "./BuiltInToolRegistry";
 import { findFirstImageInChildren } from "./imageNodeFinder";
 import type { ImageOrientation, OpenverseImageCandidate } from "./OpenverseImageSearch";
-import { parseAIRequestHeaders } from "./AIRequestHeaders";
-import { resolveHttpRequestBody } from "./AIHttpBody";
+import type { LanguageModel } from "ai";
 
 const builtInToolExecutorLoaders: Record<string, () => BuiltInToolExecutor> = {};
 
@@ -808,7 +807,7 @@ addExecutor(
       };
     },
 );
-addExecutor("recognize_image", () => async (project, { ref, prompt }, references) => {
+addExecutor("recognize_image", () => async (project, { ref, prompt }, references, context) => {
   const [{ encodeModelImageDataUrl }, { Settings }] = await Promise.all([
     import("@/core/service/dataManageService/aiEngine/ModelImageEncoder"),
     import("@/core/service/Settings"),
@@ -832,7 +831,7 @@ addExecutor("recognize_image", () => async (project, { ref, prompt }, references
   }
   try {
     const dataUrl = await encodeModelImageDataUrl(blob, Settings.maxPastedImageSize);
-    const description = await recognizeImage(dataUrl, prompt);
+    const description = await recognizeImage(dataUrl, prompt, context.imageModel);
     return { success: true, description };
   } catch (e) {
     return { success: false, error: e instanceof Error ? e.message : "图片识别失败" };
@@ -841,39 +840,17 @@ addExecutor("recognize_image", () => async (project, { ref, prompt }, references
 
 Object.freeze(builtInToolExecutorLoaders);
 
-async function recognizeImage(dataUrl: string, prompt: string): Promise<string> {
+async function recognizeImage(dataUrl: string, prompt: string, imageModel?: LanguageModel): Promise<string> {
   const { getCliDesktopAcceptanceRecognition } = await import("./CliDesktopAcceptanceAdapter");
   const acceptanceRecognition = getCliDesktopAcceptanceRecognition();
   if (acceptanceRecognition) return acceptanceRecognition;
-  const [{ Settings }, { createOpenAICompatible }, { fetch }, { generateText }] = await Promise.all([
+  const [{ Settings }, { createConfiguredModel }, { generateText }] = await Promise.all([
     import("@/core/service/Settings"),
-    import("@ai-sdk/openai-compatible"),
-    import("@tauri-apps/plugin-http"),
+    import("./AIProvider"),
     import("ai"),
   ]);
-  const provider = createOpenAICompatible({
-    name: "project-graph",
-    baseURL: Settings.aiApiBaseUrl,
-    apiKey: Settings.aiApiKey || undefined,
-    fetch: async (url: any, init: any) => {
-      const response = await fetch(url.toString(), {
-        ...init,
-        body: await resolveHttpRequestBody(init?.body),
-        headers: {
-          ...(init?.headers instanceof Headers ? Object.fromEntries(init.headers.entries()) : init?.headers),
-          ...parseAIRequestHeaders(Settings.aiCustomHeaders),
-        },
-        mode: "cors",
-      });
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => "unknown error");
-        throw new Error(`图像识别请求失败 (${response.status}): ${errorText}`);
-      }
-      return response;
-    },
-  });
   const result = await generateText({
-    model: provider.chatModel(Settings.aiModel),
+    model: imageModel ?? createConfiguredModel(Settings.aiProvider),
     messages: [
       {
         role: "user",

@@ -1,7 +1,7 @@
 import type { Project } from "@/core/Project";
 import { AIObjectReferenceRegistry } from "@/core/service/dataManageService/aiEngine/AIObjectReferenceRegistry";
 import { encode } from "@toon-format/toon";
-import { tool, type ToolSet } from "ai";
+import { tool, type LanguageModel, type ToolSet } from "ai";
 import {
   builtInToolCatalog,
   classifyBuiltInToolException,
@@ -10,7 +10,7 @@ import {
   type BuiltInToolExecutionContext,
 } from "./BuiltInToolRegistry";
 
-export function createBuiltInToolAgentTools(project: Project, references: AIObjectReferenceRegistry): ToolSet {
+export function createBuiltInToolAgentTools(project: Project, references: AIObjectReferenceRegistry, imageModel?: LanguageModel): ToolSet {
   const host = createLiveProjectBuiltInToolRuntimeHost(project, references);
   return Object.fromEntries(
     builtInToolCatalog.map((definition) => [
@@ -22,6 +22,7 @@ export function createBuiltInToolAgentTools(project: Project, references: AIObje
           try {
             const result = await invokeBuiltInTool(definition.name, data, host, {
               abortSignal: executionOptions?.abortSignal,
+              imageModel,
             });
             return result ? encode(result) : "ok";
           } catch (error) {

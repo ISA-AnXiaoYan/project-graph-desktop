@@ -431,6 +431,7 @@ export const categories = {
       "aiApiKey",
       "aiModel",
       "aiCustomHeaders",
+      "openAIResponsesKey",
       "aiContextWindow",
       "aiShowTokenCount",
       "aiAutoApproveMcpTools",

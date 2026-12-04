@@ -91,6 +91,9 @@ importers:
       "@ai-sdk/mcp":
         specifier: ^1.0.61
         version: 1.0.61(zod@4.4.3)
+      "@ai-sdk/openai":
+        specifier: 3.0.84
+        version: 3.0.84(zod@4.4.3)
       "@ai-sdk/openai-compatible":
         specifier: ^2.0.45
         version: 2.0.45(zod@4.4.3)
@@ -843,6 +846,12 @@ packages:
     resolution:
       { integrity: sha512-kHwafUfkh0fuJ4aLYo/TcXMeN8zbWTb9dZ4XgSwC4Yn9f37kMDkRaRJjUrI+jnWNddydkjv9dzIwkQG4ck9O7g== }
     engines: { node: ">=18" }
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
+  "@ai-sdk/openai@3.0.84":
+    resolution: {integrity: sha512-cmgbeJL0bbY0yTJH4/AdmP5E7MjWRL9G8UdhIi0JlV/So03o82ORJofW8OzwCZPTORVQblFbpZXYGDcUd9NdUQ==}
+    engines: {node: ">=18"}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
@@ -9313,6 +9322,12 @@ snapshots:
       pkce-challenge: 5.0.1
       zod: 4.4.3
 
+  "@ai-sdk/openai@3.0.84(zod@4.4.3)":
+    dependencies:
+      "@ai-sdk/provider": 3.0.14
+      "@ai-sdk/provider-utils": 4.0.38(zod@4.4.3)
+      zod: 4.4.3
+
   "@ai-sdk/openai-compatible@2.0.45(zod@4.4.3)":
     dependencies:
       "@ai-sdk/provider": 3.0.10
@@ -16968,6 +16983,7 @@ snapshots:
   zwitch@2.0.4: {}
 
 time:
+  "@ai-sdk/openai@3.0.84": "2026-07-10T14:13:29.935Z"
   "@ai-sdk/openai-compatible@2.0.45": "2026-05-01T18:17:59.049Z"
   "@ai-sdk/react@3.0.176": "2026-05-01T19:36:46.432Z"
   "@ariakit/react@0.4.26": "2026-04-17T01:07:36.086Z"

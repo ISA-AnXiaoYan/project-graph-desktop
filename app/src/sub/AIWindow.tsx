@@ -31,6 +31,7 @@ import {
   type StoredAIChatSession,
 } from "@/core/service/dataManageService/aiEngine/AIChatSessionStore";
 import type { AIMessageMetadata } from "@/core/service/dataManageService/aiEngine/AIEngine";
+import { astraModel, compatibleLabel, openAIBaseURL, sessionScope, type AIProvider } from "@/core/service/dataManageService/aiEngine/AIProvider";
 import {
   resolveAIModelContextWindow,
   type AIModelContextWindow,
@@ -89,6 +90,7 @@ export function setAIWindowInitialText(text: string, prompt?: string) {
 
 export default function AIWindow({ tabId }: { tabId: string }) {
   const [tab] = useAtom(activeResourceTabAtom);
+  const [provider, setProvider] = useState<AIProvider>(() => Settings.aiProvider);
   const project = tab instanceof Project ? tab : undefined;
 
   if (!project) {
@@ -103,7 +105,11 @@ export default function AIWindow({ tabId }: { tabId: string }) {
     );
   }
 
-  return <AIChatWorkspace key={project.uri.toString()} project={project} tabId={tabId} />;
+  return <AIChatWorkspace key={sessionScope(project.uri.toString(), provider)} project={project} tabId={tabId}
+    provider={provider} onProviderChange={(next) => {
+      Settings.aiProvider = next;
+      setProvider(next);
+    }} />;
 }
 
 function getContrastTextColor(bg: Color): string {
@@ -170,9 +176,13 @@ function formatSessionUpdatedAt(timestamp: number): string {
   }).format(timestamp);
 }
 
-function AIChatWorkspace({ project, tabId }: { project: Project; tabId: string }) {
-  const projectUri = project.uri.toString();
-  const [model] = Settings.use("aiModel");
+function AIChatWorkspace({ project, tabId, provider, onProviderChange }: {
+  project: Project; tabId: string; provider: AIProvider; onProviderChange: (provider: AIProvider) => void;
+}) {
+  const projectUri = sessionScope(project.uri.toString(), provider);
+  const [compatibleModel] = Settings.use("aiModel");
+  const [compatibleUrl] = Settings.use("aiApiBaseUrl");
+  const model = provider === "openai" ? astraModel : compatibleModel;
   const [sessionState, setSessionState] = useState<AIChatSessionProjectState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -308,6 +318,23 @@ function AIChatWorkspace({ project, tabId }: { project: Project; tabId: string }
           </div>
           <div className="text-muted-foreground truncate text-xs">{model}</div>
         </div>
+        <select
+          aria-label="AI 服务商"
+          className="bg-background border-input max-w-36 rounded-md border px-2 py-1 text-xs"
+          value={provider}
+          disabled={actionsDisabled}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next !== "openai" && next !== "compatible") return;
+            void runSessionOperation(async () => {
+              await saveCurrentSession();
+              onProviderChange(next);
+            });
+          }}
+        >
+          <option value="compatible">{compatibleLabel(compatibleUrl)}</option>
+          <option value="openai">OpenAI Responses</option>
+        </select>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -356,6 +383,7 @@ function AIChatWorkspace({ project, tabId }: { project: Project; tabId: string }
       ) : (
         <AIChatPanel
           key={sessionState.activeSession.id}
+          provider={provider}
           project={project}
           session={sessionState.activeSession}
           references={references}
@@ -478,6 +506,7 @@ function AIChatWorkspace({ project, tabId }: { project: Project; tabId: string }
 
 function AIChatPanel({
   project,
+  provider,
   session,
   references,
   onControllerChange,
@@ -485,6 +514,7 @@ function AIChatPanel({
   onSessionSaved,
 }: {
   project: Project;
+  provider: AIProvider;
   session: StoredAIChatSession;
   references: AIObjectReferenceRegistry;
   onControllerChange: (controller: ActiveChatController | null) => void;
@@ -497,19 +527,23 @@ function AIChatPanel({
   const [showDebug] = Settings.use("showDebug");
   const [autoApproveMcpTools, setAutoApproveMcpTools] = Settings.use("aiAutoApproveMcpTools");
   const autoApproveMcpToolsId = useId();
-  const [apiBaseUrl] = Settings.use("aiApiBaseUrl");
-  const [apiKey] = Settings.use("aiApiKey");
-  const [model] = Settings.use("aiModel");
+  const [compatibleUrl] = Settings.use("aiApiBaseUrl");
+  const [compatibleKey] = Settings.use("aiApiKey");
+  const [compatibleModel] = Settings.use("aiModel");
+  const apiBaseUrl = provider === "openai" ? openAIBaseURL : compatibleUrl;
+  // Only OpenRouter context-length discovery uses a credential.
+  const apiKey = provider === "openai" ? "" : compatibleKey;
+  const model = provider === "openai" ? astraModel : compatibleModel;
   const [manualContextWindow] = Settings.use("aiContextWindow");
   const contextWindowTokenLimitRef = useRef<number | undefined>(undefined);
   const conversation = useMemo(
-    () => project.aiEngine.createConversation(project, references, () => contextWindowTokenLimitRef.current),
-    [project, references],
+    () => project.aiEngine.createConversation(project, references, () => contextWindowTokenLimitRef.current, provider),
+    [project, references, provider],
   );
   const [selectedCount, setSelectedCount] = useState(0);
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const [contextWindowState, setContextWindowState] = useState<ContextWindowState>({ status: "loading" });
-  const projectUri = project.uri.toString();
+  const projectUri = sessionScope(project.uri.toString(), provider);
   const messagesRef = useRef<UIMessage<AIMessageMetadata>[]>(session.messages);
   const lastSavedMessagesRef = useRef<UIMessage<AIMessageMetadata>[]>(session.messages);
 

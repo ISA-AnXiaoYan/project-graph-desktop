@@ -1166,6 +1166,9 @@ settings:
     title: AI API 地址
     description: |
       目前僅支持 OpenAI 格式的 API
+  openAIResponsesKey:
+    title: OpenAI Responses API 密鑰
+    description: 僅用於向 api.openai.com 調用 GPT-6.2 Astra，密鑰保存在本機。
   aiApiKey:
     title: AI API 密鑰
     description: |

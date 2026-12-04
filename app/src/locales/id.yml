@@ -1130,6 +1130,9 @@ settings:
     title: Alamat API AI
     description: |
       Saat ini hanya mendukung API format OpenAI
+  openAIResponsesKey:
+    title: Kunci API OpenAI Responses
+    description: Digunakan hanya oleh GPT-6.2 Astra di api.openai.com dan disimpan secara lokal.
   aiApiKey:
     title: Kunci API AI
     description: |

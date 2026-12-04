@@ -4,6 +4,7 @@ import z from "zod/v4";
 
 export type BuiltInToolExecutionContext = {
   abortSignal?: AbortSignal;
+  imageModel?: import("ai").LanguageModel;
 };
 
 export type BuiltInToolExecutor = (
@@ -617,7 +618,9 @@ export async function executePreparedBuiltInTool(
   if (!host.canProvideCapabilities(definition.capabilities)) {
     throw new BuiltInToolCapabilityUnavailableError(definition.capabilities);
   }
-  const executionContext = definition.capabilities.includes("abort-signal") ? context : {};
+  const executionContext: BuiltInToolExecutionContext = {};
+  if (definition.capabilities.includes("abort-signal")) executionContext.abortSignal = context.abortSignal;
+  if (definition.capabilities.includes("model")) executionContext.imageModel = context.imageModel;
   const acquired = await host.acquireCapabilities(definition.capabilities, executionContext);
   for (const capability of Object.keys(acquired) as BuiltInToolCapability[]) {
     if (!definition.capabilities.includes(capability)) {

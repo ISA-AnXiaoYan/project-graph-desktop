@@ -1087,6 +1087,9 @@ settings:
     title: AI API Base URL
     description: |
       Currently only supports OpenAI format API
+  openAIResponsesKey:
+    title: OpenAI Responses API key
+    description: Used only for GPT-6.2 Astra at api.openai.com. Stored locally.
   aiApiKey:
     title: AI API Key
     description: |

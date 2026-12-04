@@ -11,8 +11,7 @@ import { createBuiltInToolAgentTools } from "@/core/service/dataManageService/ai
 import { AIMCPStore, materializeMCPServers, prepareMCPTools } from "@/core/service/dataManageService/aiEngine/AIMCP";
 import { AIObjectReferenceRegistry } from "@/core/service/dataManageService/aiEngine/AIObjectReferenceRegistry";
 import { AIProjectReferenceStore } from "@/core/service/dataManageService/aiEngine/AIProjectReferenceStore";
-import { parseAIRequestHeaders } from "@/core/service/dataManageService/aiEngine/AIRequestHeaders";
-import { resolveHttpRequestBody } from "@/core/service/dataManageService/aiEngine/AIHttpBody";
+import { astraModel, createConfiguredModel, fetchModelAPI, sessionScope, type AIProvider } from "./AIProvider";
 import {
   AIRequestTraceBuffer,
   type AIRequestTraceCallKind,
@@ -26,8 +25,6 @@ import {
   createSkillTools,
   discoverSkills,
 } from "@/core/service/dataManageService/aiEngine/AISkills";
-import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { fetch } from "@tauri-apps/plugin-http";
 import {
   convertToModelMessages,
   DefaultChatTransport,
@@ -78,10 +75,11 @@ export class AIEngine {
     project: Project,
     references = this.getProjectReferences(project),
     getContextWindowTokenLimit: () => number | undefined = () => undefined,
+    provider: AIProvider = Settings.aiProvider,
   ) {
     const transport = new DefaultChatTransport({
       api: "/api/project-graph-ai-chat",
-      fetch: this.createChatFetch(project, references),
+      fetch: this.createChatFetch(project, references, provider),
       body: () => {
         const contextWindowTokenLimit = getContextWindowTokenLimit();
         return contextWindowTokenLimit && contextWindowTokenLimit > 0 ? { contextWindowTokenLimit } : {};
@@ -90,12 +88,13 @@ export class AIEngine {
     return { references, transport };
   }
 
-  createChatFetch(project: Project, references: AIObjectReferenceRegistry): typeof fetch {
+  createChatFetch(project: Project, references: AIObjectReferenceRegistry, provider = Settings.aiProvider): typeof fetch {
     return async (_url, options) => {
       const body = await this.readRequestBody(options?.body);
       const messages = Array.isArray(body.messages) ? (body.messages as UIMessage<AIMessageMetadata>[]) : [];
       const sessionId = typeof body.id === "string" && body.id.length > 0 ? body.id : undefined;
-      const modelId = Settings.aiModel;
+      const modelId = provider === "openai" ? astraModel : Settings.aiModel;
+      const scope = sessionScope(project.uri.toString(), provider);
       const traceRunId = this.requestTraceBuffer.startRun({
         sessionId,
         model: modelId,
@@ -104,50 +103,26 @@ export class AIEngine {
       const pendingTraceCallIds: number[] = [];
       let traceCallKind: AIRequestTraceCallKind = "agent";
 
-      const provider = createOpenAICompatible({
-        name: "project-graph",
-        baseURL: Settings.aiApiBaseUrl,
-        apiKey: Settings.aiApiKey || undefined,
-        fetch: async (url: any, init: any) => {
-          const traceCallId = pendingTraceCallIds.shift();
-          const wireRequestId = this.requestTraceBuffer.recordWireRequest(
-            traceRunId,
-            traceCallId,
-            url.toString(),
-            init?.body,
-          );
-          try {
-            const requestBody = await resolveHttpRequestBody(init?.body);
-            const finalHeaders: Record<string, string> = {
-              ...(init?.headers instanceof Headers
-                ? Object.fromEntries((init.headers as Headers).entries())
-                : init?.headers),
-              ...parseAIRequestHeaders(Settings.aiCustomHeaders),
-            };
-            const response = await fetch(url.toString(), {
-              ...init,
-              body: requestBody,
-              headers: finalHeaders,
-              mode: "cors",
-            });
-            this.requestTraceBuffer.recordWireResponse(traceRunId, wireRequestId, response.status);
-
-            if (!response.ok) {
-              const errorText = await response.text().catch(() => "unknown error");
-              throw new Error(`API 请求失败 (${response.status}): ${errorText}`);
-            }
-
-            return response;
-          } catch (error) {
-            this.requestTraceBuffer.recordWireError(traceRunId, wireRequestId, error);
-            throw error;
+      const configuredModel = createConfiguredModel(provider, async (url, init) => {
+        const traceCallId = pendingTraceCallIds.shift();
+        const wireRequestId = this.requestTraceBuffer.recordWireRequest(traceRunId, traceCallId, url.toString(), init?.body);
+        try {
+          const response = await fetchModelAPI(url, init);
+          this.requestTraceBuffer.recordWireResponse(traceRunId, wireRequestId, response.status);
+          if (!response.ok) {
+            const text = await response.text().catch(() => "");
+            const detail = text.replace(/\bsk-[A-Za-z0-9_*-]+/g, "[redacted]").slice(0, 700);
+            throw new Error(`API 请求失败 (${response.status}): ${detail}`);
           }
-        },
-        includeUsage: true,
+          return response;
+        } catch (error) {
+          this.requestTraceBuffer.recordWireError(traceRunId, wireRequestId, error);
+          throw error;
+        }
       });
 
       const model = wrapLanguageModel({
-        model: provider.chatModel(modelId),
+        model: configuredModel,
         middleware: {
           specificationVersion: "v3",
           wrapGenerate: async ({ doGenerate, params }) => {
@@ -174,7 +149,7 @@ export class AIEngine {
       });
       const contextWindowTokenLimit = getContextWindowTokenLimit(body.contextWindowTokenLimit);
       let sessionMemory = sessionId
-        ? await AIChatSessionStore.getSessionMemory(project.uri.toString(), sessionId)
+        ? await AIChatSessionStore.getSessionMemory(scope, sessionId)
         : undefined;
       let workingMessages = getSessionMemoryWorkingMessages(messages, sessionMemory);
       const compactionPlan = sessionId
@@ -206,7 +181,7 @@ export class AIEngine {
           summary,
           coveredMessageCount: compactionPlan.nextCoveredMessageCount,
         };
-        await AIChatSessionStore.setSessionMemory(project.uri.toString(), sessionId, sessionMemory);
+        await AIChatSessionStore.setSessionMemory(scope, sessionId, sessionMemory);
         workingMessages = compactionPlan.retainedMessages;
       }
 
@@ -214,7 +189,7 @@ export class AIEngine {
       const projectSkillsTrusted =
         project.uri.scheme === "file" && (await AISkillTrustStore.isProjectTrusted(projectUri));
       const activatedSkills = filterActivatedSkillSnapshots(
-        sessionId ? await AIChatSessionStore.getActivatedSkills(projectUri, sessionId) : [],
+        sessionId ? await AIChatSessionStore.getActivatedSkills(scope, sessionId) : [],
         projectSkillsTrusted,
       );
       const skillCatalog = await discoverSkills(projectUri);
@@ -223,7 +198,7 @@ export class AIEngine {
         activatedSkills,
         onActivate: async (snapshot) => {
           if (!sessionId) throw new Error("当前 AI 请求缺少会话，无法激活 Skill");
-          await AIChatSessionStore.activateSkill(projectUri, sessionId, snapshot);
+          await AIChatSessionStore.activateSkill(scope, sessionId, snapshot);
         },
       });
       const mcpRuntime = await prepareMCPTools(materializeMCPServers(await AIMCPStore.load()), {
@@ -232,7 +207,7 @@ export class AIEngine {
 
       try {
         const tools = mergeAgentToolSets(
-          createBuiltInToolAgentTools(project, references),
+          createBuiltInToolAgentTools(project, references, configuredModel),
           mcpRuntime.tools,
           skillTools,
         );
@@ -241,13 +216,15 @@ export class AIEngine {
           ? `以下是当前会话的压缩记忆，仅用于保持对话连续性。当前用户消息和工具读取到的项目状态优先。\n${sessionMemory.summary}`
           : undefined;
         const system = composeAgentSystemPrompt(SYSTEM_PROMPT, skillContext, memoryContext);
-        const modelMessages = pruneMessages({
-          messages: await convertToModelMessages(workingMessages, {
-            tools,
-            ignoreIncompleteToolCalls: true,
-          }),
-          reasoning: "all",
+        if (provider === "openai") {
+          // Graph tools accept optional edit fields. Validate with their existing input schemas locally.
+          for (const [name, tool] of Object.entries(tools)) tools[name] = { ...tool, strict: false };
+        }
+        const history = await convertToModelMessages(workingMessages, {
+          tools,
+          ignoreIncompleteToolCalls: true,
         });
+        const modelMessages = provider === "openai" ? history : pruneMessages({ messages: history, reasoning: "all" });
         this.requestTraceBuffer.recordPreparedInput(traceRunId, {
           system,
           messages: modelMessages,
@@ -272,6 +249,7 @@ export class AIEngine {
 
         return textStream.toUIMessageStreamResponse<UIMessage<AIMessageMetadata>>({
           originalMessages: messages as UIMessage<AIMessageMetadata>[],
+          onError: (error) => error instanceof Error ? error.message : "模型请求失败",
           messageMetadata: ({ part }) => {
             if (part.type !== "finish") return;
             return {
