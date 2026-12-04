@@ -45,6 +45,7 @@ import { KeyBindsUI } from "./core/service/controlService/shortcutKeysEngine/Key
 import { checkAndFixShortcutStorage } from "./core/service/controlService/shortcutKeysEngine/ShortcutKeyFixer";
 import { cn } from "./utils/cn";
 import { isLinux, isMac, isWindows } from "./utils/platform";
+import { desktopWindowAction } from "./utils/desktopWindow";
 
 export default function App() {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -653,7 +654,13 @@ function WindowButtons() {
             className="size-4 sm:h-full sm:w-6"
             variant="ghost"
             size="icon"
-            onClick={() => getCurrentWindow().minimize()}
+            onClick={async () => {
+              try {
+                if (!(await desktopWindowAction("minimize"))) await getCurrentWindow().minimize();
+              } catch (error) {
+                toast.error("最小化失败", { description: String(error) });
+              }
+            }}
           >
             <Minus strokeWidth={3} />
           </Button>
