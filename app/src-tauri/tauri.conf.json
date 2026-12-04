@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Project Graph",
-  "version": "4.2.6-alpha1",
-  "identifier": "liren.project-graph",
+  "productName": "Project Graph Desktop Lab",
+  "version": "4.3.8",
+  "identifier": "local.project-graph.desktop-lab",
   "build": {
     "beforeDevCommand": "pnpm --filter @graphif/project-graph dev",
     "devUrl": "http://localhost:1420",
@@ -15,7 +15,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Project Graph",
+        "title": "Project Graph Desktop Lab",
         "url": "/index.html",
         "width": 1200,
         "height": 800,
@@ -78,7 +78,7 @@
   "plugins": {
     "deep-link": {
       "desktop": {
-        "schemes": ["prg"]
+        "schemes": ["prg-desktop-lab"]
       }
     },
     "cli": {
