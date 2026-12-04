@@ -108,7 +108,7 @@ export function SettingField({ settingKey, extra = <></> }: { settingKey: keyof 
   }, [value]);
 
   const postTelemetryEvent = _.debounce(() => {
-    if (settingKey === "aiApiKey") return;
+    if (["aiApiKey", "aiCustomHeaders", "openAIResponsesKey"].includes(settingKey)) return;
     Telemetry.event("修改设置", {
       key: settingKey,
       value,
@@ -159,7 +159,12 @@ export function SettingField({ settingKey, extra = <></> }: { settingKey: keyof 
             className="w-64 font-mono text-xs"
           />
         ) : (
-          <Input value={value} onChange={(e) => setValue(e.target.value)} className="w-64" />
+          <Input
+            type={settingKey === "aiApiKey" || settingKey === "openAIResponsesKey" ? "password" : "text"}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            className="w-64"
+          />
         )
       ) : innerTypeName === "number" && bag.minimum !== undefined && bag.maximum !== undefined ? (
         <>

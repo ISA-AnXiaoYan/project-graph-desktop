@@ -30,6 +30,8 @@ export function createProjectToolSettingSchemas(defaultFontFamily: string) {
     maxPastedImageSize: z.number().int().min(256).max(8192).default(1920),
     aiApiBaseUrl: z.string().default("https://generativelanguage.googleapis.com/v1beta/openai/"),
     aiApiKey: z.string().default(""),
+    openAIResponsesKey: z.string().default(""),
+    aiProvider: z.union([z.literal("compatible"), z.literal("openai")]).default("compatible"),
     aiModel: z.string().default("gemini-2.5-flash"),
     aiCustomHeaders: z.string().default(""),
   };

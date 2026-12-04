@@ -128,6 +128,8 @@ export const settingsSchema = z.object({
   enableCtrlWheelRotateStructure: z.boolean().default(false),
   aiApiBaseUrl: projectToolSettingSchemas.aiApiBaseUrl,
   aiApiKey: projectToolSettingSchemas.aiApiKey,
+  openAIResponsesKey: projectToolSettingSchemas.openAIResponsesKey,
+  aiProvider: projectToolSettingSchemas.aiProvider,
   aiModel: projectToolSettingSchemas.aiModel,
   aiCustomHeaders: projectToolSettingSchemas.aiCustomHeaders,
   aiContextWindow: z.number().int().nonnegative().default(0),
@@ -973,7 +975,7 @@ for (const [rawKey, rawValue] of Object.entries(rawSettings)) {
   }
   console.error(`设置项 ${rawKey} 格式错误，将使用默认值`, result.error);
   pendingSettingsLoadErrorKeys.add(rawKey);
-  pendingSettingsLoadErrorValues.set(rawKey, rawValue);
+  pendingSettingsLoadErrorValues.set(rawKey, ["aiApiKey", "aiCustomHeaders", "openAIResponsesKey"].includes(rawKey) ? "••••" : rawValue);
 }
 
 if (rawSettings.windowBackgroundAlpha === 0.28) {
@@ -1115,7 +1117,6 @@ export const Settings = new Proxy<
             return [
               value,
               (newValue: Settings[T]) => {
-                console.log(newValue);
                 store.set(key, newValue);
                 Reflect.set(target, key, newValue);
                 listeners[key]?.forEach((cb) => cb(newValue));

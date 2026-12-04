@@ -271,4 +271,5 @@ export const settingsIcons = {
   aiContextWindow: Gauge,
   aiAutoApproveMcpTools: ShieldCheck,
   aiCustomHeaders: Braces,
+  openAIResponsesKey: Braces,
 };
