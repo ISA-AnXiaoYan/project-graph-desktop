@@ -7,6 +7,8 @@ mod project_ownership;
 pub mod project_reference_store;
 #[cfg(target_os = "windows")]
 mod custom_drag_drop;
+#[cfg(target_os = "windows")]
+mod desktop_host;
 mod project_runtime_bridge;
 
 pub mod ownership_helper {
@@ -108,6 +110,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(target_os = "windows")]
+            desktop_host::desktop_window_action,
             #[cfg(target_os = "macos")]
             cmd::macos_menu::style_macos_menu_icons,
             cmd::device::get_device_id,

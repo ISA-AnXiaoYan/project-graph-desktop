@@ -4,6 +4,7 @@ import { BringToFront, MousePointerBan } from "lucide-react";
 import { toast } from "sonner";
 import { activeClickThroughShortcutAtom, store as appStore } from "@/state";
 import { isMac } from "@/utils/platform";
+import { desktopWindowAction } from "@/utils/desktopWindow";
 import { createStore } from "@/utils/store";
 import { legacyGlobalHotKeysEnabled, Settings } from "../../Settings";
 import type { KeyBindIcon } from "./KeyBindsUI";
@@ -284,6 +285,7 @@ export class GlobalShortcutManager {
   }
 
   private async handleShowWindow() {
+    if (await desktopWindowAction("show")) return;
     const window = getCurrentWindow();
     await window.unminimize();
     await window.show();

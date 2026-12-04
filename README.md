@@ -22,7 +22,8 @@ cargo build --manifest-path app/src-tauri/Cargo.toml --release --locked --featur
 
 1. 双击输出目录中的 `start.cmd`。宿主将同目录 `bin/project-graph.exe` 的窗口挂到 Explorer 桌面层，并铺满主显示器工作区。
 2. 可以在画布内打开已有工程。若希望每次启动使用固定导图，将工程另存为输出目录下的 `Desktop.prg`。已有工程包含相对路径引用时，请一并保留对应的目录结构。
-3. 使用 `stop.cmd` 退出。宿主先恢复窗口，再请求编辑器正常关闭。若出现保存提示，按需保存。
+3. 点击右上角的“—”时，桌面编辑器会最小化到任务栏。点击它的任务栏按钮（分组时选择对应预览），或再次运行同目录的 `start.cmd`，即可把同一个窗口挂回主屏桌面。若有其他应用覆盖导图，按 `Win+D` 查看桌面。
+4. 使用 `stop.cmd` 退出。宿主先恢复窗口，再请求编辑器正常关闭。若出现保存提示，按需保存。
 
 桌面版沿用原单屏构建的独立应用标识 `local.project-graph.desktop-lab`。宿主实现和打包入口位于 [windows-desktop](windows-desktop/)。
 
